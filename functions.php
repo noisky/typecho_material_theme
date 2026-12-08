@@ -5,6 +5,7 @@
  * functions.php
  */
 if (!defined('__TYPECHO_ROOT_DIR__')) exit;
+require_once __DIR__ . '/inc/qq-avatar.php';
 function themeConfig($form) {
     $slogan = new Typecho_Widget_Helper_Form_Element_Text('slogan', NULL, NULL, _t('首页图片标语文字'), _t('在这里填入一段文字，作为首页图片中的主要文字，留空则不显示'));
     $form->addInput($slogan);
@@ -14,10 +15,18 @@ function themeConfig($form) {
         'billboardImage',
         NULL,
         NULL,
-        _t('首页背景图片'),
+        _t('首页背景图片（PC 端 / 默认）'),
         _t('填写图片 URL 后覆盖首页顶部背景图片，留空则使用主题内置的 img/billboard.jpg')
     );
     $form->addInput($billboardImage->addRule('materialValidateImageUrl', _t('请填写合法的 HTTP/HTTPS 图片地址')));
+    $billboardImageMobile = new Typecho_Widget_Helper_Form_Element_Text(
+        'billboardImageMobile',
+        NULL,
+        NULL,
+        _t('首页背景图片（移动端）'),
+        _t('填写图片 URL 后在移动端覆盖首页顶部背景图片，留空则沿用 PC 端背景图片或主题内置图片')
+    );
+    $form->addInput($billboardImageMobile->addRule('materialValidateImageUrl', _t('请填写合法的 HTTP/HTTPS 图片地址')));
     $siteIcon = new Typecho_Widget_Helper_Form_Element_Text('siteIcon', NULL, NULL, _t('标题栏和书签栏Icon'), _t('在这里填入一个图片URL地址, 作为标题栏和书签栏Icon, 默认不显示'));
     $form->addInput($siteIcon->addRule('materialValidateImageUrl', _t('请填写合法的 HTTP/HTTPS 图片地址')));
 
@@ -34,14 +43,20 @@ function themeConfig($form) {
     $form->addInput($miibeian);
     $policeBeian = new Typecho_Widget_Helper_Form_Element_Text('policebeian', NULL, NULL, _t('公安备案号'), _t('在这里填入公安备案展示内容，不显示则留空，例如：豫公网安备41019702******号'));
     $form->addInput($policeBeian);
-    $qqAvatarKey = new Typecho_Widget_Helper_Form_Element_Text(
-        'qqAvatarKey',
-        NULL,
-        NULL,
-        _t('QQ 头像密钥'),
-        _t('填写经授权获取的 QQ 头像密钥后启用；QQ 邮箱通过 AES 加密传输到服务器，解密后返回对应 QQ 头像，不会泄露邮箱信息。密钥暂不对外开放，留空则关闭。')
+    $qqAvatar = new Typecho_Widget_Helper_Form_Element_Radio(
+        'qqAvatar',
+        array(
+            '1' => _t('开启'),
+            '0' => _t('关闭')
+        ),
+        '0',
+        _t('QQ 头像代理'),
+        _t('默认关闭。开启后评论区 QQ 邮箱自动通过本地代理缓存并展示 QQ 头像，不暴露邮箱。')
     );
-    $form->addInput($qqAvatarKey);
+    $qqAvatar->addRule('materialValidateQqAvatarExtensions', _t('无法开启 QQ 头像代理：缺少必需的 PHP 扩展（openssl/aes-128-gcm、curl、fileinfo）'));
+    $qqAvatar->addRule('materialValidateQqAvatarSecret', _t('无法开启 QQ 头像代理：Typecho 站点密钥（secret）未配置或加解密自检失败'));
+    $qqAvatar->addRule('materialValidateQqAvatarCacheDir', _t('无法开启 QQ 头像代理：缓存目录 usr/uploads/material-qq-avatar 不可创建或不可读写'));
+    $form->addInput($qqAvatar);
 
     $microHome = new Typecho_Widget_Helper_Form_Element_Checkbox(
         'microHome',
@@ -147,6 +162,8 @@ function materialAddLazyLoading($content, $widget, $lastResult) {
  * 注册 Typecho 内容过滤器，避免对整个页面进行 HTML 改写。
  */
 function themeInit($archive) {
+    materialHandleQqAvatarRequest($archive);
+
     static $registered = false;
 
     if ($registered) {
@@ -160,17 +177,27 @@ function themeInit($archive) {
 }
 
 /**
- * Hitokoto 实际请求地址，DNS 预解析从该地址提取 origin。
+ * Hitokoto 实际请求地址（JSON 接口），DNS 预解析从该地址提取 origin。
  */
 function materialHitokotoUrl() {
-    return 'https://v1.hitokoto.cn/?encode=js&select=%23hitokoto';
+    return 'https://api.ffis.me/open/hitokoto/v1?encode=json';
 }
 
 /**
- * QQ 头像 API 实际请求地址，DNS 预解析从该地址提取 origin。
+ * 判断当前是否启用首页一言（未设置副标语且未勾选关闭一言）。
  */
-function materialQqAvatarEndpoint() {
-    return 'https://api.ffis.me/imgApi/avatar/qq';
+function materialHitokotoEnabled($archive = null) {
+    $options = Helper::options();
+    if (!is_object($options)) {
+        return false;
+    }
+
+    if ($archive !== null && (!is_object($archive) || !method_exists($archive, 'is') || !$archive->is('index'))) {
+        return false;
+    }
+
+    $misc = (array) $options->misc;
+    return empty($options->leanSlogan) && !in_array('Showyiyan', $misc, true);
 }
 
 /**
@@ -213,26 +240,8 @@ function materialDnsPrefetchOrigins($archive) {
     // 主题 CDN 用于当前页面的 CSS、JavaScript、字体或图片。
     $addOrigin(materialCdnBase());
 
-    $isArchive = is_object($archive)
-        && method_exists($archive, 'is');
-    $misc = (array) $options->misc;
-    $hitokotoEnabled = $isArchive
-        && $archive->is('index')
-        && empty($options->leanSlogan)
-        && !in_array('Showyiyan', $misc, true);
-
-    if ($hitokotoEnabled) {
+    if (materialHitokotoEnabled($archive)) {
         $addOrigin(materialHitokotoUrl());
-    }
-
-    $qqAvatarEnabled = rtrim(
-        (string) $options->qqAvatarKey,
-        "\r\n"
-    ) !== '';
-
-    if ($qqAvatarEnabled && $isArchive && $archive->is('single')
-        && method_exists($archive, 'allow') && $archive->allow('comment')) {
-        $addOrigin(materialQqAvatarEndpoint());
     }
 
     return array_keys($origins);
@@ -417,12 +426,13 @@ function materialAssetVersionMap() {
         'css/material.min.css' => '2019123001',
         'js/jquery-2.2.4.min.js' => '2026090901',
         'js/bootstrap.min.js' => '2026090901',
+        'js/highlight.min.js' => '2026092201',
 
         // 主题维护资源：文件变更时更新对应版本号。
-        'css/customs.min.css' => '2026091222',
-        'css/customs-blue.min.css' => '2026091215',
-        'js/merge.min.js' => '2026091102',
-        'js/custom.min.js' => '2026091219'
+        'css/customs.min.css' => '2026120503',
+        'css/customs-blue.min.css' => '2026120503',
+        'js/merge.min.js' => '2026092201',
+        'js/custom.min.js' => '2026112801'
     );
 
     return $versions;

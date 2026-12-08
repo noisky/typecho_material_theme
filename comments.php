@@ -36,33 +36,19 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit; ?>
     ?>">
         <div class="comment-author">
             <?php
-            // 评论如果是qq邮箱则显示qq头像
-            $email = $comments->mail;
-            $avatarKey = rtrim((string) Helper::options()->qqAvatarKey, "\r\n");
-            $avatarRendered = false;
+            // 评论如果是 QQ 邮箱且已开启 QQ 头像代理，则通过内置同源代理显示 QQ 头像
+            $avatarUrl = materialQqAvatarUrl($comments->mail);
+            if ($avatarUrl !== '') {
+                $author = htmlspecialchars(
+                    (string) $comments->author,
+                    ENT_QUOTES | ENT_SUBSTITUTE,
+                    'UTF-8'
+                );
+                $safeAvatarUrl = htmlspecialchars($avatarUrl, ENT_QUOTES, 'UTF-8');
 
-            if ($avatarKey !== ''
-                && preg_match('/^[1-9]\d{4,12}@qq\.com$/', $email)) {
-                // 邮箱地址使用 AES-128-ECB 加密传输，保持现有头像 API 协议。
-                $data = openssl_encrypt($email, 'aes-128-ecb', $avatarKey, OPENSSL_RAW_DATA);
-
-                if ($data !== false) {
-                    $urlCode = rawurlencode(base64_encode($data));
-                    $avatarUrl = materialQqAvatarEndpoint() . '?avatar=' . $urlCode;
-                    $author = htmlspecialchars(
-                        (string) $comments->author,
-                        ENT_QUOTES | ENT_SUBSTITUTE,
-                        'UTF-8'
-                    );
-                    $avatarUrl = htmlspecialchars($avatarUrl, ENT_QUOTES, 'UTF-8');
-
-                    echo '<img class="avatar" loading="lazy" decoding="async" src="' . $avatarUrl
-                        . '" alt="' . $author . '" width="40" height="40">';
-                    $avatarRendered = true;
-                }
-            }
-
-            if (!$avatarRendered) {
+                echo '<img class="avatar" loading="lazy" decoding="async" src="' . $safeAvatarUrl
+                    . '" alt="' . $author . '" width="40" height="40">';
+            } else {
                 $comments->gravatar('40', '');
             }
             ?>
@@ -111,7 +97,17 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit; ?>
 		<h3 id="response">添加新评论</h3>
 		<!-- 输入表单开始 -->
 		    <form method="post" action="<?php $this->commentUrl() ?>" id="comment_form" class="form-horizontal">
-                <input type="hidden" name="geetest_return_anchor" value="comment_form" />
+                <input type="hidden" name="comment_error_protocol" value="prg-v1" />
+                <input type="hidden" name="comment_error_anchor" value="comment_form" />
+                <?php
+                    $commentError = Typecho_Cookie::get('__typecho_comment_error', '');
+                    if ('' !== $commentError) {
+                        Typecho_Cookie::delete('__typecho_comment_error');
+                    }
+                ?>
+                <?php if ('' !== $commentError): ?>
+                    <div class="alert alert-danger comment-error" role="alert"><?php echo htmlspecialchars($commentError, ENT_QUOTES, 'UTF-8'); ?></div>
+                <?php endif; ?>
 		        <!-- 如果当前用户已经登录 -->
 		        <?php if($this->user->hasLogin()): ?>
 

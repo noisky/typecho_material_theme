@@ -54,11 +54,162 @@
     }, l.scrollUp = l.fn.scrollUp
 }(jQuery, window, document);
 $.material.init();
+
+/* 代码高亮：正文已经输出完成，扫描并高亮页面中的代码块。 */
+// 仅在新版 Highlight.js 已成功加载时执行，避免影响页面其他脚本。
+if (window.hljs && typeof window.hljs.highlightAll === 'function') {
+    window.hljs.highlightAll();
+}
+
 $.scrollUp({
     scrollImg: true,
     scrollText: "回顶部"
 });
 $('#scrollUp').addClass('btn btn-info btn-fab btn-raised fa fa-angle-up');
+
+/* 文本自动间距：先处理静态 DOM，一言完成后只处理其容器。 */
+(function (window, document, $) {
+    'use strict';
+
+    var finder = window.findAndReplaceDOMText;
+    var processedAttribute = 'data-material-autospace-ready';
+    var initialRenderComplete = false;
+    var hitokotoRenderPending = false;
+    var textAutospaceLogEnabled = false; // 改为 false 可关闭自动空格日志。
+    var log = function (message) {
+        if (textAutospaceLogEnabled && window.console && typeof window.console.log === 'function') {
+            window.console.log('[Material] ' + message);
+        }
+    };
+    var now = function () {
+        if (window.performance && typeof window.performance.now === 'function') {
+            return window.performance.now();
+        }
+
+        return new Date().getTime();
+    };
+
+    if (typeof finder !== 'function') {
+        return;
+    }
+
+    function filterElements(element, skipHitokoto) {
+        var name = element.nodeName.toLowerCase();
+        var classes = element.nodeType === 1 ? element.getAttribute('class') : '';
+        var charized = classes && classes.indexOf('han-js-charized') !== -1;
+        var isHitokoto = skipHitokoto && element.id === 'hitokoto';
+
+        return name !== 'style' && name !== 'script' && !charized && !isHitokoto;
+    }
+
+    function render(root, skipHitokoto) {
+        if (!root) {
+            return;
+        }
+
+        $(root).each(function () {
+            var hanzi;
+            var punc;
+            var latin;
+            var patterns;
+            var filter;
+
+            if (this.getAttribute(processedAttribute) === 'true') {
+                return;
+            }
+
+            filter = function (element) {
+                return filterElements(element, skipHitokoto);
+            };
+
+            hanzi = '[\\u2E80-\\u2FFF\\u31C0-\\u31EF\\u3300-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\uFE30-\\uFE4F]';
+            punc = {
+                base: '[@&=_,.?!$%^*-+/]',
+                open: "[([{'\\\"<‘“]",
+                close: "[)]}'\\\">’”]"
+            };
+            latin = '[A-Za-z0-9\\u00C0-\\u00FF\\u0100-\\u017F\\u0180-\\u024F\\u1E00-\\u1EFF]|' + punc.base;
+            patterns = [
+                new RegExp('(' + hanzi + ')(' + latin + '|' + punc.open + ')', 'ig'),
+                new RegExp('(' + latin + '|' + punc.close + ')(' + hanzi + ')', 'ig')
+            ];
+
+            for (var i = 0; i < patterns.length; i++) {
+                finder(this, {
+                    find: patterns[i],
+                    replace: '$1<space>$2',
+                    filterElements: filter
+                });
+            }
+
+            finder(this, {
+                find: '<space>',
+                replace: function () {
+                    return document.createElement('space');
+                },
+                filterElements: filter
+            });
+
+            this.normalize();
+            $('* > space:first-child', this).parent().each(function () {
+                if (this.firstChild && this.firstChild.nodeType === 1) {
+                    $(this).before($('<space/>'));
+                    $(this).find('space:first-child').remove();
+                }
+            });
+
+            this.setAttribute(processedAttribute, 'true');
+        });
+    }
+
+    function renderHitokoto() {
+        var hitokoto;
+        var startedAt;
+
+        if (!initialRenderComplete) {
+            hitokotoRenderPending = true;
+            log('文本自动间距：一言已加载，等待首轮扫描完成');
+            return;
+        }
+
+        hitokoto = document.getElementById('hitokoto');
+        if (!hitokoto) {
+            log('文本自动间距：二次扫描跳过，未找到 #hitokoto');
+            return;
+        }
+
+        startedAt = now();
+        log('文本自动间距：二次扫描开始，目标为 #hitokoto');
+        render(hitokoto, false);
+        log('文本自动间距：二次扫描完成，目标为 #hitokoto，耗时 ' + (now() - startedAt).toFixed(2) + ' ms');
+    }
+
+    window.MaterialTextAutospace = {
+        render: render,
+        renderHitokoto: renderHitokoto
+    };
+
+    function renderInitialContent() {
+        var startedAt = now();
+
+        /* 首轮扫描放到空闲任务，避免阻塞文章主体的正常加载。 */
+        log('文本自动间距：首轮扫描开始，目标为 body（跳过 #hitokoto）');
+        render(document.body, true);
+        initialRenderComplete = true;
+        log('文本自动间距：首轮扫描完成，目标为 body，耗时 ' + (now() - startedAt).toFixed(2) + ' ms');
+
+        if (hitokotoRenderPending) {
+            hitokotoRenderPending = false;
+            renderHitokoto();
+        }
+    }
+
+    if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(renderInitialContent, {timeout: 1000});
+    } else {
+        window.setTimeout(renderInitialContent, 0);
+    }
+}(window, document, jQuery));
 
 /* 原生懒加载图片：加载完成或失败后移除占位背景。 */
 (function () {
@@ -312,4 +463,101 @@ jQuery(document).ready(function($) {
             applyTheme(readPreference(), false);
         }
     }, false);
+}(window, document));
+
+/* 首页一言：通过 fetch 获取 JSON 并安全渲染，失败或超时时隐藏文本并保留占高。 */
+(function (window, document) {
+    'use strict';
+
+    var TIMEOUT_MS = 10000;
+
+    function clearFallback(el) {
+        // 使用不换行空格配合 visibility: hidden 维持单行高度，避免顶部横幅塌陷抖动。
+        el.textContent = '\u00a0';
+        el.style.visibility = 'hidden';
+        el.setAttribute('aria-hidden', 'true');
+        el.setAttribute('data-hitokoto-state', 'error');
+    }
+
+    function initHitokoto() {
+        var el = document.getElementById('hitokoto');
+        var url;
+        var controller = null;
+        var timerId = null;
+        var fetchOptions;
+
+        if (!el || el.getAttribute('data-hitokoto-ready') === 'true') {
+            return;
+        }
+
+        url = el.getAttribute('data-hitokoto-url');
+        if (!url || typeof window.fetch !== 'function') {
+            clearFallback(el);
+            return;
+        }
+
+        el.setAttribute('data-hitokoto-ready', 'true');
+        el.setAttribute('data-hitokoto-state', 'loading');
+
+        fetchOptions = {
+            method: 'GET',
+            mode: 'cors',
+            credentials: 'omit',
+            cache: 'no-store',
+            headers: {
+                Accept: 'application/json'
+            }
+        };
+
+        if (typeof window.AbortController === 'function') {
+            controller = new window.AbortController();
+            fetchOptions.signal = controller.signal;
+            timerId = window.setTimeout(function () {
+                controller.abort();
+            }, TIMEOUT_MS);
+        }
+
+        window.fetch(url, fetchOptions)
+            .then(function (response) {
+                if (!response.ok) {
+                    throw new Error('Hitokoto HTTP ' + response.status);
+                }
+                return response.json();
+            })
+            .then(function (data) {
+                var text = data && typeof data.hitokoto === 'string'
+                    ? data.hitokoto.trim()
+                    : '';
+
+                if (!text) {
+                    throw new Error('Hitokoto empty payload');
+                }
+
+                // 仅写入纯文本，避免外部响应带来 XSS 风险。
+                el.textContent = text;
+                el.style.visibility = '';
+                el.removeAttribute('aria-hidden');
+                el.setAttribute('data-hitokoto-state', 'loaded');
+
+                // 一言渲染完成后触发文本自动间距二次扫描。
+                if (window.MaterialTextAutospace
+                    && typeof window.MaterialTextAutospace.renderHitokoto === 'function') {
+                    window.MaterialTextAutospace.renderHitokoto();
+                }
+            })
+            .catch(function () {
+                clearFallback(el);
+            })
+            .then(function () {
+                if (timerId !== null) {
+                    window.clearTimeout(timerId);
+                }
+            });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initHitokoto, false);
+    } else {
+        initHitokoto();
+    }
 }(window, document));

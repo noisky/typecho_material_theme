@@ -1,31 +1,41 @@
 <?php
 
 /**
- * 基于 Material 的 Typecho 模板
+ * 一款基于 Material Design 风格的 Typecho 主题
  *
  * @package Material Theme
  * @author 饭饭
- * @version 3.0.5
+ * @version 3.0.6
  * @link https://github.com/noisky/typecho_material_theme
  */
 if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 $this->need('header.php');
 $billboardImage = materialSafeUrl($this->options->billboardImage, array('http', 'https'), true, false);
+$billboardImageMobile = materialSafeUrl($this->options->billboardImageMobile, array('http', 'https'), true, false);
+$billboardClasses = array('billboard');
+$billboardStyles = array();
+
+if ($billboardImage !== '') {
+    $billboardClasses[] = 'billboard-custom-background';
+    $billboardStyles[] = '--billboard-background-image: url(' . $billboardImage . ')';
+}
+if ($billboardImageMobile !== '') {
+    $billboardClasses[] = 'billboard-custom-mobile-background';
+    $billboardStyles[] = '--billboard-mobile-background-image: url(' . $billboardImageMobile . ')';
+}
 ?>
-<section class="billboard<?php if ($billboardImage !== ''): ?> billboard-custom-background<?php endif; ?>"<?php if ($billboardImage !== ''): ?> style="--billboard-background-image: url(<?php echo htmlspecialchars($billboardImage, ENT_QUOTES, 'UTF-8'); ?>);"<?php endif; ?>>
+<section class="<?php echo implode(' ', $billboardClasses); ?>"<?php if (!empty($billboardStyles)): ?> style="<?php echo htmlspecialchars(implode('; ', $billboardStyles) . ';', ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?>>
 	<div class="container">
 		<div class="row">
 			<div class="col-md-7">
 				<div class="intro animate fadeIn">
 					<h1><?php $this->options->slogan() ?></h1>
 					    <div class="lead">
-					    <span class='hitokoto'>
-						<?php if ($this->options->leanSlogan) : echo $this->options->leanSlogan() ?>
-						<?php else: ?>
-						<?php if ( !empty($this->options->misc) && in_array('Showyiyan', $this->options->misc) ) : ?>
-						<?php else: ?>
-						<div id="hitokoto">『Loading…』</div>
-						<?php endif; ?>
+					    <span class="hitokoto">
+						<?php if ($this->options->leanSlogan) : ?>
+							<?php $this->options->leanSlogan(); ?>
+						<?php elseif (materialHitokotoEnabled($this)) : ?>
+							<div id="hitokoto" data-hitokoto-url="<?php echo htmlspecialchars(materialHitokotoUrl(), ENT_QUOTES, 'UTF-8'); ?>">『Loading…』</div>
 						<?php endif; ?>
 						</span>
 					</div>
@@ -59,7 +69,4 @@ $billboardImage = materialSafeUrl($this->options->billboardImage, array('http', 
 	    <?php $this->need("sidebar.php"); ?>
    </div>
 </div>
-<?php if (!$this->options->leanSlogan && (empty($this->options->misc) || !in_array('Showyiyan', $this->options->misc))) : ?>
-    <script src="<?php echo htmlspecialchars(materialHitokotoUrl(), ENT_QUOTES, 'UTF-8'); ?>" defer></script>
-<?php endif; ?>
 <?php $this->need('footer.php'); ?>
