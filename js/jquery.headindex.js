@@ -64,10 +64,19 @@
                     }
                 });
 
-                //滑动监听
-                $(this.scrollWrap).scroll(function () {
-                    if (that.manual) return;
-                    that.updateCurrent();
+                //滑动监听（使用 rAF 节流，减少高频滚动下的回流计算）
+                var scrollTicking = false;
+                var scheduleFrame = window.requestAnimationFrame
+                    || function (callback) { return window.setTimeout(callback, 16); };
+                $(this.scrollWrap).on('scroll.headindex', function () {
+                    if (that.manual || scrollTicking) return;
+                    scrollTicking = true;
+                    scheduleFrame(function () {
+                        scrollTicking = false;
+                        if (!that.manual) {
+                            that.updateCurrent();
+                        }
+                    });
                 });
 
                 //默认选中当前滑动的位置
@@ -90,14 +99,14 @@
                     === (this.headerList[length - 1].topHeight - this.offsetTop(this.headerList[length - 1]))) {
 
                     var hx = this.offsetTop(this.headerList[0]) - this.headerList[0].topHeight;
-                    for (i = 0; i < this.headerList.length; i++, this.autoId++) {
+                    for (i = 0; i < this.headerList.length; i++) {
                         this.headerList[i].topHeight += hx;
                     }
                     return;
                 }
 
                 //其他变化，整体进行重新计算和赋值
-                for (i = 0; i < this.headerList.length; i++, this.autoId++) {
+                for (i = 0; i < this.headerList.length; i++) {
                     this.headerList[i].topHeight = this.offsetTop(this.headerList[i]);
                 }
             },

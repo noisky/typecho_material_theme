@@ -6,6 +6,10 @@
  */
 if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 
+use Typecho\Common;
+use Typecho\Request;
+use Utils\Helper;
+
 if (!defined('MATERIAL_QQ_AVATAR_ROUTE_PREFIX')) {
     define('MATERIAL_QQ_AVATAR_ROUTE_PREFIX', '/avatar/qq/');
 }
@@ -52,36 +56,47 @@ function materialQqAvatarLog($level, $message) {
  * 返回允许的头像 MIME 与扩展名映射。
  */
 function materialQqAvatarAllowedMimes() {
-    return array(
+    return [
         'image/jpeg' => 'jpg',
         'image/png' => 'png',
         'image/webp' => 'webp',
         'image/gif' => 'gif'
-    );
+    ];
 }
 
 /**
  * 返回允许的扩展名与 MIME 映射。
  */
 function materialQqAvatarAllowedExts() {
-    return array(
+    return [
         'jpg' => 'image/jpeg',
         'png' => 'image/png',
         'webp' => 'image/webp',
         'gif' => 'image/gif'
-    );
+    ];
 }
 
 /**
- * 判断后台是否启用了 QQ 头像代理。
+ * 判断后台是否启用了 QQ 头像代理（单请求内缓存）。
  */
 function materialQqAvatarEnabled() {
+    static $cachedRaw = null;
+    static $cachedEnabled = false;
+
     $options = Helper::options();
     if (!is_object($options)) {
         return false;
     }
 
-    return (string) $options->qqAvatar === '1';
+    $raw = (string) $options->qqAvatar;
+    if ($cachedRaw === $raw) {
+        return $cachedEnabled;
+    }
+
+    $cachedRaw = $raw;
+    $cachedEnabled = $raw === '1';
+
+    return $cachedEnabled;
 }
 
 /**
@@ -95,15 +110,23 @@ function materialQqAvatarCacheDir() {
  * 检查必需的 PHP 扩展是否均已加载。
  */
 function materialQqAvatarExtensionsReady() {
+    static $ready = null;
+    if ($ready !== null) {
+        return $ready;
+    }
+
     if (!extension_loaded('openssl') || !extension_loaded('curl') || !extension_loaded('fileinfo')) {
+        $ready = false;
         return false;
     }
 
     $ciphers = openssl_get_cipher_methods();
     if (!is_array($ciphers) || !in_array('aes-128-gcm', $ciphers, true)) {
+        $ready = false;
         return false;
     }
 
+    $ready = true;
     return true;
 }
 
@@ -111,6 +134,9 @@ function materialQqAvatarExtensionsReady() {
  * 基于 Typecho 站点 secret 派生独立的加密密钥和盐值密钥。
  */
 function materialQqAvatarKeys() {
+    static $cachedSecret = null;
+    static $cachedKeys = null;
+
     $options = Helper::options();
     if (!is_object($options)) {
         return null;
@@ -121,10 +147,17 @@ function materialQqAvatarKeys() {
         return null;
     }
 
-    return array(
+    if ($cachedSecret === $secret && $cachedKeys !== null) {
+        return $cachedKeys;
+    }
+
+    $cachedSecret = $secret;
+    $cachedKeys = [
         'enc' => substr(hash_hmac('sha256', 'material-qq-avatar-enc-v1', $secret, true), 0, 16),
         'salt' => hash_hmac('sha256', 'material-qq-avatar-salt-v1', $secret, true)
-    );
+    ];
+
+    return $cachedKeys;
 }
 
 /**
@@ -374,13 +407,10 @@ function materialQqAvatarUrl($email) {
 }
 
 /**
- * 查找指定哈希对应的本地缓存文件（存在多后缀残留时取最新文件）。
+ * 查找指定哈希对应的本地缓存文件（按常见后缀顺序命中即返回）。
  */
 function materialQqAvatarFindCache($dir, $hash) {
-    $exts = materialQqAvatarAllowedExts();
-    $found = null;
-
-    foreach ($exts as $ext => $mime) {
+    foreach (materialQqAvatarAllowedExts() as $ext => $mime) {
         $path = $dir . '/' . $hash . '.' . $ext;
         if (!is_file($path) || !is_readable($path)) {
             continue;
@@ -391,17 +421,15 @@ function materialQqAvatarFindCache($dir, $hash) {
             continue;
         }
 
-        if ($found === null || $mtime > $found['mtime']) {
-            $found = array(
-                'path' => $path,
-                'ext' => $ext,
-                'mime' => $mime,
-                'mtime' => $mtime
-            );
-        }
+        return [
+            'path' => $path,
+            'ext' => $ext,
+            'mime' => $mime,
+            'mtime' => $mtime
+        ];
     }
 
-    return $found;
+    return null;
 }
 
 /**
@@ -418,7 +446,7 @@ function materialQqAvatarFetchUpstream($qq, $hashPrefix) {
     $body = '';
     $tooLarge = false;
 
-    curl_setopt_array($ch, array(
+    curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => false,
         CURLOPT_HEADER => false,
         CURLOPT_FOLLOWLOCATION => false,
@@ -437,7 +465,7 @@ function materialQqAvatarFetchUpstream($qq, $hashPrefix) {
             $body .= $chunk;
             return $length;
         }
-    ));
+    ]);
 
     $ok = curl_exec($ch);
     $curlErrNo = curl_errno($ch);
@@ -472,11 +500,11 @@ function materialQqAvatarFetchUpstream($qq, $hashPrefix) {
         return null;
     }
 
-    return array(
+    return [
         'body' => $body,
         'mime' => $mime,
         'ext' => $allowedMimes[$mime]
-    );
+    ];
 }
 
 /**
@@ -599,15 +627,21 @@ function materialQqAvatarResetCacheHeaders($maxAgeSeconds = 0) {
 }
 
 /**
+ * 统一初始化代理响应：清空输出缓冲、清理会话头、设置状态行与基础安全头。
+ */
+function materialQqAvatarBeginResponse($statusCode, $statusText, $maxAgeSeconds = 0) {
+    materialQqAvatarClearOutputBuffers();
+    materialQqAvatarResetCacheHeaders($maxAgeSeconds);
+    header('HTTP/1.1 ' . $statusCode . ' ' . $statusText, true, $statusCode);
+    header('X-Content-Type-Options: nosniff', true);
+}
+
+/**
  * 发送纯状态错误响应并终止请求。
  */
-function materialQqAvatarSendStatus($statusCode, $statusText, $extraHeaders = array()) {
-    materialQqAvatarClearOutputBuffers();
-    materialQqAvatarResetCacheHeaders(0);
-    http_response_code($statusCode);
-    header('HTTP/1.1 ' . $statusCode . ' ' . $statusText, true, $statusCode);
+function materialQqAvatarSendStatus($statusCode, $statusText, $extraHeaders = []) {
+    materialQqAvatarBeginResponse($statusCode, $statusText, 0);
     header('Cache-Control: no-store', true);
-    header('X-Content-Type-Options: nosniff', true);
     foreach ($extraHeaders as $headerLine) {
         header($headerLine, true);
     }
@@ -649,9 +683,13 @@ function materialQqAvatarIsNotModified($etag, $mtime) {
 /**
  * 输出本地缓存图片文件（支持 ETag / Last-Modified / 304 / HEAD）。
  */
-function materialQqAvatarOutputFile($filePath, $mime, $cacheControl, $maxAgeSeconds, $isHead) {
-    clearstatcache(true, $filePath);
-    $mtime = @filemtime($filePath);
+function materialQqAvatarOutputFile($filePath, $mime, $cacheControl, $maxAgeSeconds, $isHead, $knownMtime = null) {
+    if ($knownMtime !== null) {
+        $mtime = $knownMtime;
+    } else {
+        clearstatcache(true, $filePath);
+        $mtime = @filemtime($filePath);
+    }
     $size = @filesize($filePath);
     if ($mtime === false || $size === false) {
         return false;
@@ -661,27 +699,19 @@ function materialQqAvatarOutputFile($filePath, $mime, $cacheControl, $maxAgeSeco
     $lastModified = gmdate('D, d M Y H:i:s', $mtime) . ' GMT';
 
     if (materialQqAvatarIsNotModified($etag, $mtime)) {
-        materialQqAvatarClearOutputBuffers();
-        materialQqAvatarResetCacheHeaders($maxAgeSeconds);
-        http_response_code(304);
-        header('HTTP/1.1 304 Not Modified', true, 304);
+        materialQqAvatarBeginResponse(304, 'Not Modified', $maxAgeSeconds);
         header('Cache-Control: ' . $cacheControl, true);
         header('ETag: ' . $etag, true);
         header('Last-Modified: ' . $lastModified, true);
-        header('X-Content-Type-Options: nosniff', true);
         exit;
     }
 
-    materialQqAvatarClearOutputBuffers();
-    materialQqAvatarResetCacheHeaders($maxAgeSeconds);
-    http_response_code(200);
-    header('HTTP/1.1 200 OK', true, 200);
+    materialQqAvatarBeginResponse(200, 'OK', $maxAgeSeconds);
     header('Content-Type: ' . $mime, true);
     header('Content-Length: ' . $size, true);
     header('Cache-Control: ' . $cacheControl, true);
     header('ETag: ' . $etag, true);
     header('Last-Modified: ' . $lastModified, true);
-    header('X-Content-Type-Options: nosniff', true);
 
     if (!$isHead) {
         readfile($filePath);
@@ -693,14 +723,10 @@ function materialQqAvatarOutputFile($filePath, $mime, $cacheControl, $maxAgeSeco
  * 直接输出内存中的图片字节流（缓存目录异常时的降级输出）。
  */
 function materialQqAvatarOutputMemory($body, $mime, $cacheControl, $maxAgeSeconds, $isHead) {
-    materialQqAvatarClearOutputBuffers();
-    materialQqAvatarResetCacheHeaders($maxAgeSeconds);
-    http_response_code(200);
-    header('HTTP/1.1 200 OK', true, 200);
+    materialQqAvatarBeginResponse(200, 'OK', $maxAgeSeconds);
     header('Content-Type: ' . $mime, true);
     header('Content-Length: ' . strlen($body), true);
     header('Cache-Control: ' . $cacheControl, true);
-    header('X-Content-Type-Options: nosniff', true);
 
     if (!$isHead) {
         echo $body;
@@ -724,16 +750,12 @@ function materialQqAvatarRedirectFallback($archive) {
         $isSecure = true;
     }
 
-    $fallbackUrl = \Typecho\Common::gravatarUrl(null, 40, $rating, '', $isSecure);
+    $fallbackUrl = Common::gravatarUrl(null, 40, $rating, '', $isSecure);
     $fallbackUrl = html_entity_decode($fallbackUrl, ENT_QUOTES, 'UTF-8');
 
-    materialQqAvatarClearOutputBuffers();
-    materialQqAvatarResetCacheHeaders(MATERIAL_QQ_AVATAR_FALLBACK_TTL);
-    http_response_code(302);
-    header('HTTP/1.1 302 Found', true, 302);
+    materialQqAvatarBeginResponse(302, 'Found', MATERIAL_QQ_AVATAR_FALLBACK_TTL);
     header('Location: ' . $fallbackUrl, true);
     header('Cache-Control: public, max-age=' . MATERIAL_QQ_AVATAR_FALLBACK_TTL, true);
-    header('X-Content-Type-Options: nosniff', true);
     exit;
 }
 
@@ -744,8 +766,8 @@ function materialQqAvatarExtractToken($archive = null) {
     $pathInfo = '';
     if (is_object($archive) && isset($archive->request) && method_exists($archive->request, 'getPathInfo')) {
         $pathInfo = (string) $archive->request->getPathInfo();
-    } elseif (class_exists('\Typecho\Request')) {
-        $pathInfo = (string) \Typecho\Request::getInstance()->getPathInfo();
+    } elseif (class_exists(Request::class)) {
+        $pathInfo = (string) Request::getInstance()->getPathInfo();
     }
 
     if ($pathInfo === '') {
@@ -780,7 +802,7 @@ function materialHandleQqAvatarRequest($archive = null) {
 
     $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper((string) $_SERVER['REQUEST_METHOD']) : 'GET';
     if ($method !== 'GET' && $method !== 'HEAD') {
-        materialQqAvatarSendStatus(405, 'Method Not Allowed', array('Allow: GET, HEAD'));
+        materialQqAvatarSendStatus(405, 'Method Not Allowed', ['Allow: GET, HEAD']);
     }
     $isHead = $method === 'HEAD';
 
@@ -810,7 +832,8 @@ function materialHandleQqAvatarRequest($archive = null) {
             $cached['mime'],
             $normalCacheControl,
             MATERIAL_QQ_AVATAR_BROWSER_TTL,
-            $isHead
+            $isHead,
+            $cached['mtime']
         );
     }
 
@@ -854,7 +877,8 @@ function materialHandleQqAvatarRequest($archive = null) {
             $cached['mime'],
             $staleCacheControl,
             MATERIAL_QQ_AVATAR_STALE_TTL,
-            $isHead
+            $isHead,
+            $cached['mtime']
         );
     }
 

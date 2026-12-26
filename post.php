@@ -13,7 +13,7 @@ $this->need('header.php'); ?>
         <div class="col-md-9 article-main">
             <div class="panel panel-default">
                 <div class="panel-body">
-                    <h3 class="post-title"><a href="<?php $this->permalink() ?>" target="_blank"><?php $this->title() ?></a></h3>
+                    <h1 class="post-title"><a href="<?php $this->permalink(); ?>"><?php $this->title(); ?></a></h1>
                     <div class="post-meta">
                         <span>#&nbsp;作者：<a href="<?php $this->author->permalink(); ?>"><?php $this->author(); ?></a></span>
                         <span>/&nbsp;&nbsp;分类：<?php $this->category(','); ?></span>
@@ -21,14 +21,14 @@ $this->need('header.php'); ?>
                         <span>/&nbsp;&nbsp;时间：<?php $this->date('Y-m-d H:i'); ?></span>
                     </div>
                     <div class="post-content">
-                        <?php echo materialAddLazyLoading($this->content, $this, null); ?>
+                        <?php /* 单页在 Archive::singleHandle 阶段已提前缓存 content，早于 themeInit 注册 contentEx，需显式调用 */ echo materialAddLazyLoading($this->content, $this, null); ?>
                     </div>
 					<br>
                     <div class="arctags arctags-left">
-                        <span aria-hidden="true" class="glyphicon glyphicon-tags arctags-left"></span>&nbsp;&nbsp;&nbsp;<?php $this->tags(' , ', true, '无标签'); ?>
+                        <?php echo materialIcon('tags', 'arctags-left'); ?>&nbsp;&nbsp;&nbsp;<?php $this->tags(' , ', true, '无标签'); ?>
                     </div>
-                    <div class="arctags arctags-rignt">
-                        <span class="post-update" ># 最后更新：<?php echo date('Y-m-d H:i', $this->modified); ?>
+                    <div class="arctags arctags-right">
+                        <span class="post-update"># 最后更新：<?php echo date('Y-m-d H:i', $this->modified); ?></span>
                     </div>
                 </div>
 				<?php $this->need('copyright.php'); ?>

@@ -5,15 +5,15 @@
  *
  * @package Material Theme
  * @author 饭饭
- * @version 3.0.6
+ * @version 3.0.7
  * @link https://github.com/noisky/typecho_material_theme
  */
 if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 $this->need('header.php');
-$billboardImage = materialSafeUrl($this->options->billboardImage, array('http', 'https'), true, false);
-$billboardImageMobile = materialSafeUrl($this->options->billboardImageMobile, array('http', 'https'), true, false);
-$billboardClasses = array('billboard');
-$billboardStyles = array();
+$billboardImage = materialSafeUrl($this->options->billboardImage, ['http', 'https'], true, false);
+$billboardImageMobile = materialSafeUrl($this->options->billboardImageMobile, ['http', 'https'], true, false);
+$billboardClasses = ['billboard'];
+$billboardStyles = [];
 
 if ($billboardImage !== '') {
     $billboardClasses[] = 'billboard-custom-background';
@@ -24,7 +24,7 @@ if ($billboardImageMobile !== '') {
     $billboardStyles[] = '--billboard-mobile-background-image: url(' . $billboardImageMobile . ')';
 }
 ?>
-<section class="<?php echo implode(' ', $billboardClasses); ?>"<?php if (!empty($billboardStyles)): ?> style="<?php echo htmlspecialchars(implode('; ', $billboardStyles) . ';', ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?>>
+<section class="<?php echo implode(' ', $billboardClasses); ?>"<?php if (!empty($billboardStyles)): ?> style="<?php echo materialEsc(implode('; ', $billboardStyles) . ';'); ?>"<?php endif; ?>>
 	<div class="container">
 		<div class="row">
 			<div class="col-md-7">
@@ -35,7 +35,7 @@ if ($billboardImageMobile !== '') {
 						<?php if ($this->options->leanSlogan) : ?>
 							<?php $this->options->leanSlogan(); ?>
 						<?php elseif (materialHitokotoEnabled($this)) : ?>
-							<div id="hitokoto" data-hitokoto-url="<?php echo htmlspecialchars(materialHitokotoUrl(), ENT_QUOTES, 'UTF-8'); ?>">『Loading…』</div>
+							<span id="hitokoto" data-hitokoto-url="<?php echo materialEsc(materialHitokotoUrl()); ?>">『Loading…』</span>
 						<?php endif; ?>
 						</span>
 					</div>
@@ -48,22 +48,9 @@ if ($billboardImageMobile !== '') {
 	<div class="row">
 		<div class="col-md-9" role="main">
 		    <?php while($this->next()): ?>
-		    <div class="panel">
-			    <div class="panel-body">
-			        <h3 class="post-title"><a href="<?php $this->permalink() ?>"><?php $this->title() ?></a></h3>
-			        <div class="post-meta">
-                        <span>#&nbsp;作者：<a href="<?php $this->author->permalink(); ?>"><?php $this->author(); ?></a></span>
-                        <span>/&nbsp;&nbsp;分类：<?php $this->category(','); ?></span>
-                        <span>/&nbsp;&nbsp;评论：<a href="<?php $this->permalink() ?>"><?php $this->commentsNum('%d 评论'); ?></a> </span>
-                        <span>/&nbsp;&nbsp;时间：<?php $this->date('Y-m-d H:i'); ?></span>
-			        </div>
-			        <div class="post-content">
-                        <?php $this->content('- 阅读剩余部分 -'); ?>
-                    </div>
-			    </div>
-		    </div>
+		    <?php $this->need('post-item.php'); ?>
 		    <?php endwhile; ?>
-			<?php $this->pageNav('&laquo;', '&raquo;', 3, '...', array('wrapTag' => 'ol', 'wrapClass' => 'pagination', 'itemTag' => 'li', 'textTag' => 'span', 'currentClass' => 'active', 'prevClass' => 'prev', 'nextClass' => 'next')); ?>
+			<?php materialPageNav($this); ?>
 		</div>
 		
 	    <?php $this->need("sidebar.php"); ?>

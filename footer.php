@@ -12,11 +12,11 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 		<div class="container">
 			<div class="pull-left copyright">Copyright &copy; 2013-<?php _e(date('Y')) ?>&nbsp;<?php $this->options->title(); ?></div>
 			<ul class="footer-nav pull-right">
-				<li>Powered by <a href="http://typecho.org/" rel="nofollow">Typecho)))</a></li>
+				<li>Powered by <a href="https://typecho.org/" rel="nofollow">Typecho)))</a></li>
                 <?php $policeBeian = trim((string) $this->options->policebeian); ?>
                 <?php $miibeian = trim((string) $this->options->miibeian); ?>
                 <?php if ($miibeian !== '') : ?>
-                    <li><a href="http://beian.miit.gov.cn" rel="nofollow"><?php echo htmlspecialchars($miibeian, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></a></li>
+                    <li><a href="https://beian.miit.gov.cn/" rel="nofollow"><?php echo materialEsc($miibeian); ?></a></li>
                 <?php endif; ?>
                 <?php if ($policeBeian !== '') : ?>
                     <?php
@@ -26,7 +26,7 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
                         $policeBeianUrl .= '?recordcode=' . rawurlencode($policeRecordCode);
                     }
                     ?>
-                    <li><a target="_blank" href="<?php echo htmlspecialchars($policeBeianUrl, ENT_QUOTES, 'UTF-8'); ?>" rel="nofollow"><img src="<?php echo htmlspecialchars(materialAssetUrl('img/policebeian.png'), ENT_QUOTES, 'UTF-8'); ?>" alt="beian"/> <?php echo htmlspecialchars($policeBeian, ENT_QUOTES, 'UTF-8'); ?></a></li>
+                    <li><a target="_blank" href="<?php echo materialEsc($policeBeianUrl); ?>" rel="noopener noreferrer nofollow"><img src="<?php echo materialEsc(materialAssetUrl('img/policebeian.png', '20261226')); ?>" alt="" width="20" height="20" loading="lazy" decoding="async"/> <?php echo materialEsc($policeBeian); ?></a></li>
                 <?php endif; ?>
 				<?php if ( !empty($this->options->misc) && in_array('ShowLoadTime', $this->options->misc) ) : ?>
 				<li>加载耗时：<?php echo timer_stop(); ?></li>
@@ -38,11 +38,10 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 </footer>
 <?php $this->footer(); ?>
 <!--加载静态资源-->
-	<script src="<?php echo htmlspecialchars(materialAssetUrl('js/jquery-2.2.4.min.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
-	<script src="<?php echo htmlspecialchars(materialAssetUrl('js/bootstrap.min.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
-	<script src="<?php echo htmlspecialchars(materialAssetUrl('js/merge.min.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
-	<script src="<?php echo htmlspecialchars(materialAssetUrl('js/highlight.min.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
-	<script src="<?php echo htmlspecialchars(materialAssetUrl('js/custom.min.js'), ENT_QUOTES, 'UTF-8'); ?>"></script>
+	<script src="<?php echo materialEsc(materialAssetUrl('js/jquery-3.7.1.min.js')); ?>" defer></script>
+	<script src="<?php echo materialEsc(materialAssetUrl('js/bootstrap.min.js')); ?>" defer></script>
+	<script src="<?php echo materialEsc(materialAssetUrl('js/merge.min.js')); ?>" defer></script>
+	<script src="<?php echo materialEsc(materialAssetUrl('js/custom.min.js')); ?>" defer></script>
 <!-- 统计代码：保持原样输出 -->
 <?php $this->options->statiStics(); ?>
 </body>
