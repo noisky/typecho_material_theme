@@ -301,9 +301,14 @@ if (iconSpriteUrl && document.createElementNS) {
         });
 }(jQuery, document));
 
-/* 鼠标点击特效 */
+/* 鼠标点击特效（由后台杂项开关控制） */
 (function ($, document) {
     'use strict';
+
+    var clickEffectMeta = document.querySelector('meta[name="material-click-effect"]');
+    if (!clickEffectMeta || clickEffectMeta.getAttribute('content') !== '1') {
+        return;
+    }
 
     var words = ['富强', '民主', '文明', '和谐', '自由', '平等', '公正', '法治', '爱国', '敬业', '诚信', '友善'];
     var wordIndex = 0;

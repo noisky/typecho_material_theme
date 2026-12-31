@@ -7,10 +7,17 @@
 if (!defined('__TYPECHO_ROOT_DIR__')) exit;
 ?>
 
+<?php
+$currentYear = (int) date('Y');
+$startYearRaw = trim((string) $this->options->siteStartYear);
+$copyrightYears = (preg_match('/^(19|20)\d{2}$/', $startYearRaw) && (int) $startYearRaw < $currentYear)
+    ? ($startYearRaw . '-' . $currentYear)
+    : (string) $currentYear;
+?>
 <footer>
 	<div class="footer-bottom">
 		<div class="container">
-			<div class="pull-left copyright">Copyright &copy; 2013-<?php _e(date('Y')) ?>&nbsp;<?php $this->options->title(); ?></div>
+			<div class="pull-left copyright">Copyright &copy; <?php echo $copyrightYears; ?>&nbsp;<?php $this->options->title(); ?></div>
 			<ul class="footer-nav pull-right">
 				<li>Powered by <a href="https://typecho.org/" rel="nofollow">Typecho)))</a></li>
                 <?php $policeBeian = trim((string) $this->options->policebeian); ?>

@@ -38,6 +38,9 @@ if (!defined('__TYPECHO_ROOT_DIR__')) exit;
     <meta name="color-scheme" content="light dark"/>
     <meta name="material-icon-sprite" content="<?php echo materialEsc(materialIconSpriteUrl()); ?>"/>
     <meta name="material-hljs-src" content="<?php echo materialEsc(materialAssetUrl('js/highlight.min.js')); ?>"/>
+<?php if (!in_array('DisableClickEffect', (array) $this->options->misc, true)): ?>
+    <meta name="material-click-effect" content="1"/>
+<?php endif; ?>
     <script>
     (function () {
         try {

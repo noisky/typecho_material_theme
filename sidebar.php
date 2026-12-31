@@ -57,7 +57,12 @@ foreach ($tagList as $tagItem) {
 		</div>
 	</form>
     <?php
-    $microHomeEnabled = !empty($this->options->microHome)
+    // 关于页面顶部已自带作者名片，侧边栏不再重复加载微主页。
+    $isAboutTemplate = method_exists($this, 'is')
+        && $this->is('page')
+        && (string) $this->template === 'page-about.php';
+    $microHomeEnabled = !$isAboutTemplate
+        && !empty($this->options->microHome)
         && in_array('enable', (array) $this->options->microHome, true);
     ?>
     <?php if ($microHomeEnabled): ?>

@@ -11,7 +11,9 @@ use Typecho\Widget\Helper\Form\Element\Checkbox;
 use Typecho\Widget\Helper\Form\Element\Radio;
 use Typecho\Widget\Helper\Form\Element\Text;
 use Typecho\Widget\Helper\Form\Element\Textarea;
+use Typecho\Widget\Helper\Layout;
 use Utils\Helper;
+use Utils\Markdown;
 use Widget\Base\Comments;
 use Widget\Base\Contents;
 
@@ -54,6 +56,14 @@ function themeConfig($form) {
     $form->addInput($miibeian);
     $policeBeian = new Text('policebeian', null, null, _t('公安备案号'), _t('在这里填入公安备案展示内容，不显示则留空，例如：豫公网安备41019702******号'));
     $form->addInput($policeBeian);
+    $siteStartYear = new Text(
+        'siteStartYear',
+        null,
+        null,
+        _t('建站年份'),
+        _t('填写 4 位建站年份后页脚显示为“起始年份-当前年份”，留空则仅显示当前年份，例如：2018')
+    );
+    $form->addInput($siteStartYear->addRule('materialValidateYear', _t('请填写合法的 4 位建站年份（1900 至当前年份），或留空')));
     $qqAvatar = new Radio(
         'qqAvatar',
         [
@@ -118,6 +128,20 @@ function themeConfig($form) {
     );
     $form->addInput($sponsorUrl->addRule('materialValidateUrl', _t('请填写合法的 HTTP/HTTPS 链接，例如：https://example.com/sponsor/')));
 
+    $copyrightLicense = new Radio(
+        'copyrightLicense',
+        [
+            'cc-by-nc-sa-4.0' => _t('CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享）'),
+            'cc-by-4.0' => _t('CC BY 4.0（署名）'),
+            'cc-by-nc-4.0' => _t('CC BY-NC 4.0（署名-非商业性使用）'),
+            'all-rights-reserved' => _t('保留所有权利（未经许可禁止转载）')
+        ],
+        'cc-by-nc-sa-4.0',
+        _t('全站版权协议'),
+        _t('统一控制文章页、普通独立页底部版权条以及“关于页面”模板中的版权声明，默认采用 CC BY-NC-SA 4.0。')
+    );
+    $form->addInput($copyrightLicense);
+
     $statiStics = new Textarea('statiStics', null, null, _t('站点统计'), _t('请填写可信统计代码，代码将原样输出'));
     $form->addInput($statiStics);
     $misc = new Checkbox(
@@ -125,12 +149,284 @@ function themeConfig($form) {
         [
             'ShowLogin' => _t('侧栏显示登录入口'),
             'ShowLoadTime' => _t('页脚显示加载耗时'),
-            'Showyiyan' => _t('关闭一言')
+            'Showyiyan' => _t('关闭一言'),
+            'DisableClickEffect' => _t('关闭鼠标点击文字特效')
         ],
         ['ShowLogin'],
         _t('杂项')
     );
     $form->addInput($misc->multiMode());
+}
+
+/**
+ * 独立页面专属自定义字段（仅在编辑独立页面时显示，用于“关于页面”等自定义模板）。
+ */
+function themePageFields($layout) {
+    $aboutSections = new Checkbox(
+        'aboutSections',
+        [
+            'profile' => _t('顶部个人名片'),
+            'sponsor' => _t('赞助提示（需在主题外观设置中填写赞助链接）'),
+            'copyright' => _t('版权声明（与全站版权协议同步）'),
+            'disclaimer' => _t('免责声明'),
+            'privacy' => _t('隐私原则')
+        ],
+        ['profile', 'sponsor', 'copyright', 'disclaimer', 'privacy'],
+        _t('内置区块'),
+        _t('以下字段仅在选择右侧「关于页面」自定义模板时生效，内置区块默认全部显示。')
+    );
+    $aboutSections->multiMode();
+
+    // 哨兵隐藏域：确保用户取消勾选全部内置区块时仍提交该字段，避免被 Typecho 删除后回退默认全显。
+    $aboutSectionsSentinel = new Layout('input', [
+        'type' => 'hidden',
+        'name' => 'fields[aboutSections][]',
+        'value' => '__configured__'
+    ]);
+    $aboutSections->container->addItem($aboutSectionsSentinel);
+
+    // 仅作用于后台“编辑独立页面”的自定义字段区域，同时兼容 Typecho 1.2（表格）与 1.3（列表）结构。
+    $fieldStyle = new Layout('style');
+    $fieldStyle->html(
+        '#custom-field .fields .field{align-items:flex-start;gap:14px;padding:10px 0 12px;}'
+        . '#custom-field .fields .field .field-name{flex:0 0 110px;width:110px;padding-top:6px;}'
+        . '#custom-field .fields .field .field-name .typecho-label,#custom-field table.typecho-list-table td:first-child .typecho-label{font-weight:600;color:#444;line-height:1.5;}'
+        . '#custom-field table.typecho-list-table td{vertical-align:top;}'
+        . '#custom-field .fields .field .field-value{margin-left:0;flex:1;min-width:0;}'
+        . '#custom-field .fields .field .field-value>div{flex:1;min-width:0;width:100%;}'
+        . '#custom-field input.material-page-field-input{width:100%;max-width:680px;height:32px;padding:4px 10px;box-sizing:border-box;}'
+        . '#custom-field textarea.material-page-field-timeline{width:100%;min-height:360px;padding:10px 12px;font-size:13px;line-height:1.7;font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;white-space:pre-wrap;resize:vertical;box-sizing:border-box;}'
+        . '#custom-field span.multiline{display:inline-flex;align-items:center;gap:4px;margin:2px 16px 6px 0;}'
+        . '#custom-field p.description{margin:6px 0 0;color:#888;font-size:12px;line-height:1.55;text-align:left;}'
+        . '@media (max-width:767px){#custom-field .fields .field .field-name{flex:none;width:auto;padding-top:0;}}'
+    );
+    $aboutSections->container->addItem($fieldStyle);
+    $layout->addItem($aboutSections);
+
+    $textFields = [
+        ['aboutName', '展示昵称', '留空则自动复用主题设置中的微主页昵称或当前页面作者名', null],
+        ['aboutHandle', '账号标识', '显示在昵称右侧，例如：@yourname，留空则不显示', null],
+        ['aboutHomeUrl', '个人主页', '昵称点击跳转的 HTTP/HTTPS 地址，留空则自动复用微主页个人主页链接', null],
+        ['aboutBio', '一句话签名', '显示在名片中（与账号标识相同时自动隐藏），留空则自动复用微主页简介', null],
+        ['aboutAvatar', '标准头像', '填写完整 HTTP/HTTPS 图片地址；留空则自动复用微主页头像或主题默认头像', null],
+        ['aboutSpriteAvatar', '三态立绘', '可选彩蛋：填写 3 帧纵向 1:3 拼图（默认/悬停/按下）的完整 HTTP/HTTPS 地址；留空则显示标准圆形头像', null],
+        ['aboutContactEmail', '联系邮箱', '防采集展示文案，例如：name&example.com（请将 & 换成 @）；留空则不显示联系卡片', null],
+        ['aboutSponsorText', '赞助文案', '留空使用默认引导文案，按钮链接自动读取主题设置中的“赞助链接”', null],
+        ['aboutTimelineTitle', '时间轴标题', '留空默认显示“大事件”', null]
+    ];
+    foreach ($textFields as $fieldDef) {
+        $input = new Text($fieldDef[0], null, $fieldDef[3] !== null ? _t($fieldDef[3]) : null, _t($fieldDef[1]), _t($fieldDef[2]));
+        $input->input->setAttribute('class', 'text-s material-page-field-input');
+        $layout->addItem($input);
+    }
+
+    $aboutTimeline = new Textarea(
+        'aboutTimeline',
+        null,
+        null,
+        _t('大事件时间轴'),
+        _t('每行一条，格式为“日期 | 内容”（无日期但内容含 | 时可在行首写 |），支持 Markdown 链接、删除线与表情代码，留空则不显示时间轴。可拖拽右下角调整编辑框高度。')
+    );
+    $aboutTimeline->input->setAttribute('class', 'material-page-field-timeline');
+    $aboutTimeline->input->setAttribute('rows', 16);
+    $layout->addItem($aboutTimeline);
+}
+
+/**
+ * 获取全站统一版权协议配置，供文章底部版权条与关于页面共用。
+ */
+function materialCopyrightInfo(): array {
+    $options = Helper::options();
+    $licenseKey = is_object($options) ? trim((string) $options->copyrightLicense) : '';
+
+    $licenses = [
+        'cc-by-nc-sa-4.0' => [
+            'code' => 'cc-by-nc-sa-4.0',
+            'badge' => 'CC BY-NC-SA 4.0',
+            'name' => '知识共享署名-非商业性使用-相同方式共享 4.0 国际许可协议',
+            'shortName' => 'CC BY-NC-SA 4.0',
+            'url' => 'https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans',
+            'postNote' => '转载或演绎须署名注明出处，禁止商用且须相同方式共享。',
+            'aboutNote' => '任何人都可以自由分享与演绎，但不得用于商业用途，且必须署名作者、注明出处并以相同方式共享。'
+        ],
+        'cc-by-4.0' => [
+            'code' => 'cc-by-4.0',
+            'badge' => 'CC BY 4.0',
+            'name' => '知识共享署名 4.0 国际许可协议',
+            'shortName' => 'CC BY 4.0',
+            'url' => 'https://creativecommons.org/licenses/by/4.0/deed.zh-hans',
+            'postNote' => '转载或演绎须署名作者并注明文章出处。',
+            'aboutNote' => '任何人都可以自由分享与演绎，但必须给出适当的署名并注明原始出处。'
+        ],
+        'cc-by-nc-4.0' => [
+            'code' => 'cc-by-nc-4.0',
+            'badge' => 'CC BY-NC 4.0',
+            'name' => '知识共享署名-非商业性使用 4.0 国际许可协议',
+            'shortName' => 'CC BY-NC 4.0',
+            'url' => 'https://creativecommons.org/licenses/by-nc/4.0/deed.zh-hans',
+            'postNote' => '转载或演绎须署名注明出处，禁止用于商业用途。',
+            'aboutNote' => '任何人都可以自由分享与演绎，但不得用于商业用途，且必须署名作者并注明出处。'
+        ],
+        'all-rights-reserved' => [
+            'code' => 'all-rights-reserved',
+            'badge' => 'ALL RIGHTS RESERVED',
+            'name' => '保留所有权利',
+            'shortName' => '保留所有权利',
+            'url' => '',
+            'postNote' => '未经作者明确许可，禁止转载或商业使用。',
+            'aboutNote' => '未经本站作者明确书面许可，禁止以任何形式转载、镜像、摘编或用于商业用途。'
+        ]
+    ];
+
+    return $licenses[$licenseKey] ?? $licenses['cc-by-nc-sa-4.0'];
+}
+
+/**
+ * 解析“关于页面”启用的内置区块集合。
+ */
+function materialAboutEnabledSections($fields): array {
+    $defaults = ['profile', 'sponsor', 'copyright', 'disclaimer', 'privacy'];
+
+    if (!is_object($fields) || !isset($fields->aboutSections)) {
+        return $defaults;
+    }
+
+    $raw = $fields->aboutSections;
+    if (is_array($raw)) {
+        return array_values(array_intersect($defaults, array_map('strval', $raw)));
+    }
+
+    $text = trim((string) $raw);
+    if ($text === '') {
+        return $defaults;
+    }
+
+    $decoded = json_decode($text, true);
+    if (is_array($decoded)) {
+        return array_values(array_intersect($defaults, array_map('strval', $decoded)));
+    }
+
+    $parts = array_map('trim', explode(',', $text));
+    return array_values(array_intersect($defaults, $parts));
+}
+
+/**
+ * 将关于页正文按首个顶层标题（h1-h6）安全拆分为首屏简介与剩余正文，避免截断嵌套 HTML。
+ */
+function materialSplitAboutLeadContent(string $html): array {
+    $trimmed = trim($html);
+    if ($trimmed === '') {
+        return ['lead' => '', 'rest' => ''];
+    }
+
+    if (!class_exists('DOMDocument')) {
+        return ['lead' => '', 'rest' => $trimmed];
+    }
+
+    $previousUseErrors = libxml_use_internal_errors(true);
+    $doc = new \DOMDocument('1.0', 'UTF-8');
+    $wrapped = '<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>'
+        . $trimmed
+        . '</body></html>';
+    $loaded = $doc->loadHTML($wrapped);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previousUseErrors);
+
+    if (!$loaded) {
+        return ['lead' => '', 'rest' => $trimmed];
+    }
+
+    $body = $doc->getElementsByTagName('body')->item(0);
+    if (!$body) {
+        return ['lead' => '', 'rest' => $trimmed];
+    }
+
+    $lead = '';
+    $rest = '';
+    $inRest = false;
+    foreach ($body->childNodes as $child) {
+        if (
+            !$inRest
+            && $child->nodeType === XML_ELEMENT_NODE
+            && preg_match('/^h[1-6]$/i', $child->nodeName) === 1
+        ) {
+            $inRest = true;
+        }
+        $chunk = $doc->saveHTML($child);
+        if ($chunk === false) {
+            continue;
+        }
+        if ($inRest) {
+            $rest .= $chunk;
+        } else {
+            $lead .= $chunk;
+        }
+    }
+
+    return [
+        'lead' => trim($lead),
+        'rest' => trim($rest)
+    ];
+}
+
+/**
+ * 将关于页面自定义字段中的纯文本时间轴（每行“日期 | 内容”）解析为 HTML 列表。
+ */
+function materialParseTimeline($rawText, $widget = null): array {
+    $text = trim((string) $rawText);
+    if ($text === '') {
+        return [];
+    }
+
+    $lines = preg_split('/\r\n|\r|\n/', $text);
+    if (!is_array($lines)) {
+        return [];
+    }
+
+    $items = [];
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if ($line === '') {
+            continue;
+        }
+
+        $date = '';
+        $bodyRaw = $line;
+        $sepPos = strpos($line, '|');
+        if ($sepPos !== false) {
+            $date = trim(substr($line, 0, $sepPos));
+            $bodyRaw = trim(substr($line, $sepPos + 1));
+        }
+
+        if ($date === '' && $bodyRaw === '') {
+            continue;
+        }
+
+        $bodyHtml = '';
+        if ($bodyRaw !== '') {
+            $bodyHtml = trim((string) Markdown::convert($bodyRaw));
+            // 仅包含单段 <p>...</p> 时剥离外层段落标签，便于与时间轴容器排版对齐。
+            if (preg_match('/^<p>([\s\S]*)<\/p>$/i', $bodyHtml, $match) && stripos($match[1], '</p>') === false) {
+                $bodyHtml = $match[1];
+            }
+
+            if (is_object($widget)) {
+                $contentPlugin = Plugin::factory(Contents::class);
+                $bodyHtml = method_exists($contentPlugin, 'filter')
+                    ? (string) $contentPlugin->filter('contentEx', $bodyHtml, $widget)
+                    : (string) $contentPlugin->contentEx($bodyHtml, $widget);
+            } else {
+                $bodyHtml = materialAddLazyLoading($bodyHtml, null, null);
+            }
+        }
+
+        $items[] = [
+            'date' => $date,
+            'html' => $bodyHtml
+        ];
+    }
+
+    return $items;
 }
 
 /**
@@ -421,6 +717,24 @@ function materialValidateCdnUrl($value) {
 }
 
 /**
+ * 校验 4 位建站起始年份（留空放行，填写时须在 1900 至当前年份之间）。
+ */
+function materialValidateYear($value) {
+    $year = trim((string) $value);
+    if ($year === '') {
+        return true;
+    }
+
+    if (!preg_match('/^(19|20)\d{2}$/', $year)) {
+        return false;
+    }
+
+    $yearInt = (int) $year;
+    $currentYear = (int) date('Y');
+    return $yearInt >= 1900 && $yearInt <= $currentYear;
+}
+
+/**
  * 返回经过校验的 CDN 根地址（单请求内缓存，避免重复解析）。
  */
 function materialCdnBase() {
@@ -563,10 +877,10 @@ function materialAssetVersionMap() {
         'js/highlight.min.js' => '2026092201',
 
         // 主题维护资源：文件变更时更新对应版本号。
-        'css/customs.min.css' => '2026122607',
+        'css/customs.min.css' => '2026122701',
         'js/merge.min.js' => '2026121001',
-        'js/custom.min.js' => '2026122604',
-        'img/icons.svg' => '2026122602'
+        'js/custom.min.js' => '2026122701',
+        'img/icons.svg' => '2026122603'
     ];
 
     return $versions;
